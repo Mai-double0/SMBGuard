@@ -1,4 +1,3 @@
-
 import argparse
 
 from rich import box
@@ -11,6 +10,7 @@ from .protocol import negotiate_smb
 from .assessment import assess_smb_signing
 from .shares import enumerate_shares
 from .access import assess_share_access
+from .reporting import build_report, write_json_report
 
 
 def display_flag(value: bool | None) -> str:
@@ -53,6 +53,64 @@ def print_panel(
             padding=(0, 1)
         )
     )
+
+
+def save_json_report_if_requested(
+    console,
+    output_path,
+    target,
+    port,
+    tcp_result,
+    negotiation_result=None,
+    signing_finding=None,
+    shares_result=None,
+    access_result=None
+) -> bool:
+    """Build and save a JSON assessment report."""
+
+    if not output_path:
+        return True
+
+    try:
+        report = build_report(
+            target=target,
+            port=port,
+            tcp_result=tcp_result,
+            negotiation_result=negotiation_result,
+            signing_finding=signing_finding,
+            shares_result=shares_result,
+            access_result=access_result
+        )
+
+        saved_path = write_json_report(
+            report,
+            output_path
+        )
+
+        print_panel(
+            console,
+            "JSON REPORT",
+            [
+                "Status: SAVED",
+                f"File: {saved_path}"
+            ],
+            border_style="green"
+        )
+
+        return True
+
+    except (OSError, TypeError, ValueError) as exc:
+        print_panel(
+            console,
+            "JSON REPORT",
+            [
+                "Status: FAILED",
+                f"Error: {exc}"
+            ],
+            border_style="red"
+        )
+
+        return False
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -98,6 +156,12 @@ def main(argv: list[str] | None = None) -> int:
         "--read-test-file",
         metavar="PATH",
         help="Read a known test file inside the selected share."
+    )
+
+    parser.add_argument(
+        "--json-report",
+        metavar="PATH",
+        help="Save the assessment report as a JSON file."
     )
 
     args = parser.parse_args(argv)
@@ -149,6 +213,14 @@ def main(argv: list[str] | None = None) -> int:
             border_style="red"
         )
 
+        save_json_report_if_requested(
+            console,
+            args.json_report,
+            args.target,
+            args.port,
+            tcp_result
+        )
+
         return 1
 
     print_panel(
@@ -177,6 +249,15 @@ def main(argv: list[str] | None = None) -> int:
                 f"Error: {result.error}"
             ],
             border_style="red"
+        )
+
+        save_json_report_if_requested(
+            console,
+            args.json_report,
+            args.target,
+            args.port,
+            tcp_result,
+            negotiation_result=result
         )
 
         return 2
@@ -217,8 +298,13 @@ def main(argv: list[str] | None = None) -> int:
         border_style=finding_style
     )
 
+    # Initialise optional report results
+    shares_result = None
+    access_result = None
+
     # 05. SMB share enumeration
     next_section = 5
+
     if args.enumerate_shares:
         shares_result = enumerate_shares(
             target=args.target,
@@ -249,7 +335,8 @@ def main(argv: list[str] | None = None) -> int:
             lines,
             border_style="green" if not shares_result.error else "red"
         )
-        next_section += 1   
+
+        next_section += 1
 
         if not shares_result.error:
             for share in shares_result.shares:
@@ -289,10 +376,14 @@ def main(argv: list[str] | None = None) -> int:
         ]
 
         if access_result.error:
-            access_lines.append(f"Connection error: {access_result.error}")
+            access_lines.append(
+                f"Connection error: {access_result.error}"
+            )
 
         if access_result.listing_error:
-            access_lines.append(f"Listing error: {access_result.listing_error}")
+            access_lines.append(
+                f"Listing error: {access_result.listing_error}"
+            )
 
         if args.read_test_file:
             access_lines.extend([
@@ -304,7 +395,9 @@ def main(argv: list[str] | None = None) -> int:
             ])
 
             if access_result.read_error:
-                access_lines.append(f"Read error: {access_result.read_error}")
+                access_lines.append(
+                    f"Read error: {access_result.read_error}"
+                )
 
         access_success = (
             access_result.can_connect is True
@@ -321,6 +414,22 @@ def main(argv: list[str] | None = None) -> int:
             access_lines,
             border_style="green" if access_success else "yellow"
         )
+
+    # 07. Save JSON report, if requested
+    report_saved = save_json_report_if_requested(
+        console,
+        args.json_report,
+        args.target,
+        args.port,
+        tcp_result,
+        negotiation_result=result,
+        signing_finding=finding,
+        shares_result=shares_result,
+        access_result=access_result
+    )
+
+    if not report_saved:
+        return 3
 
     console.print(
         "\n[bold bright_blue]SMBGuard assessment completed.[/bold bright_blue]\n",

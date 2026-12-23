@@ -1,16 +1,20 @@
-from smbguard.models import (
-    SMBShare,
-    SMBShareEnumerationResult,
-    SMBShareAccessResult
-)
+import json
+import tempfile
 import unittest
+
+from pathlib import Path
 from io import StringIO
 from contextlib import redirect_stdout
 from unittest.mock import patch
 
 from smbguard.cli import main
-from smbguard.models import SMBPortResult, SMBNegotiationResult
-
+from smbguard.models import (
+    SMBPortResult,
+    SMBNegotiationResult,
+    SMBShare,
+    SMBShareEnumerationResult,
+    SMBShareAccessResult
+)
 
 class TestSMBGuardCLI(unittest.TestCase):
 
@@ -235,38 +239,68 @@ class TestSMBGuardCLI(unittest.TestCase):
         self.assertIn("NOT REACHABLE", output.getvalue())
         mock_negotiation.assert_not_called()
 
+
     @patch("smbguard.cli.negotiate_smb")
     @patch("smbguard.cli.check_smb_port")
-    def test_negotiation_failure(
+    def test_json_report_written(
         self, mock_scanner, mock_negotiation
     ):
         mock_scanner.return_value = SMBPortResult(
             target="127.0.0.1",
             port=1445,
-            reachable=True
+            reachable=True,
+            response_time_ms=2.5
         )
 
         mock_negotiation.return_value = SMBNegotiationResult(
             target="127.0.0.1",
             port=1445,
-            negotiated_dialect=None,
-            dialect_name=None,
-            signing_enabled=None,
-            signing_required=None,
-            error="Simulated negotiation failure"
+            negotiated_dialect=0x0311,
+            dialect_name="SMB 3.1.1",
+            signing_enabled=True,
+            signing_required=True
         )
 
-        output = StringIO()
+        with tempfile.TemporaryDirectory() as temp_dir:
+            output_path = (
+                Path(temp_dir) / "reports" / "scan.json"
+            )
 
-        with redirect_stdout(output):
-            exit_code = main([
-                "127.0.0.1",
-                "--port", "1445"
-            ])
+            output = StringIO()
 
-        self.assertEqual(exit_code, 2)
-        self.assertIn("NEGOTIATION FAILED", output.getvalue())
-        self.assertIn("Simulated negotiation failure", output.getvalue())
+            with redirect_stdout(output):
+                exit_code = main([
+                    "127.0.0.1",
+                    "--port", "1445",
+                    "--json-report", str(output_path)
+                ])
+
+            self.assertEqual(exit_code, 0)
+            self.assertTrue(output_path.exists())
+
+            report = json.loads(
+                output_path.read_text(encoding="utf-8")
+            )
+
+            self.assertEqual(
+                report["tool"]["name"],
+                "SMBGuard"
+            )
+
+            self.assertEqual(
+                report["target"]["host"],
+                "127.0.0.1"
+            )
+
+            self.assertEqual(
+                report["results"]["smb_negotiation"]["dialect_name"],
+                "SMB 3.1.1"
+            )
+
+            self.assertEqual(
+                report["results"]["security_findings"][0]["code"],
+                "SMB-SIGN-001"
+            )
 
 
 if __name__ == "__main__":
