@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 
+
 @dataclass(frozen=True)
 class SMBPortResult:
     """Store the result of an SMB port connectivity check."""
@@ -9,6 +10,7 @@ class SMBPortResult:
     reachable: bool
     response_time_ms: float | None = None
     error: str | None = None
+
 
 @dataclass(frozen=True)
 class SMBNegotiationResult:
@@ -83,3 +85,22 @@ class SMBShareAccessResult:
     listing_error: str | None = None
     read_error: str | None = None
 
+
+@dataclass(frozen=True)
+class SMB1DetectionResult:
+    """Store the result of an SMB1 support detection check."""
+
+    target: str
+    port: int
+    supported: bool | None
+    dialect: str | None = None
+    error: str | None = None
+
+@dataclass(frozen=True)
+class SMBDialectResult:
+    """Store the result of testing one SMB dialect."""
+
+    name: str
+    dialect_id: int
+    supported: bool | None
+    error: str | None = None

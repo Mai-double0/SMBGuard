@@ -10,6 +10,8 @@ from .protocol import negotiate_smb
 from .assessment import assess_smb_signing
 from .shares import enumerate_shares
 from .access import assess_share_access
+from .smb1 import detect_smb1
+from .dialects import scan_smb2_dialects
 from .reporting import build_report, write_json_report
 
 
@@ -64,7 +66,9 @@ def save_json_report_if_requested(
     negotiation_result=None,
     signing_finding=None,
     shares_result=None,
-    access_result=None
+    access_result=None,
+    smb1_result=None,
+    dialect_results=None
 ) -> bool:
     """Build and save a JSON assessment report."""
 
@@ -79,7 +83,9 @@ def save_json_report_if_requested(
             negotiation_result=negotiation_result,
             signing_finding=signing_finding,
             shares_result=shares_result,
-            access_result=access_result
+            access_result=access_result,
+            smb1_result=smb1_result,
+            dialect_results=dialect_results
         )
 
         saved_path = write_json_report(
@@ -233,7 +239,21 @@ def main(argv: list[str] | None = None) -> int:
         border_style="green"
     )
 
-    # 03. SMB negotiation
+    # 03. Background SMB dialect compatibility checks.
+    # Results are kept for JSON reporting but are not displayed individually.
+    smb1_result = detect_smb1(
+        target=args.target,
+        port=args.port,
+        timeout=args.timeout
+    )
+
+    dialect_results = scan_smb2_dialects(
+        target=args.target,
+        port=args.port,
+        timeout=args.timeout
+    )
+
+    # 03. SMB protocol analysis
     result = negotiate_smb(
         target=args.target,
         port=args.port,
@@ -257,7 +277,9 @@ def main(argv: list[str] | None = None) -> int:
             args.target,
             args.port,
             tcp_result,
-            negotiation_result=result
+            negotiation_result=result,
+            smb1_result=smb1_result,
+            dialect_results=dialect_results
         )
 
         return 2
@@ -267,7 +289,7 @@ def main(argv: list[str] | None = None) -> int:
         "03. SMB PROTOCOL ANALYSIS",
         [
             "Status: SUCCESSFUL",
-            f"Dialect: {result.dialect_name}",
+            f"Negotiated dialect: {result.dialect_name}",
             f"Signing enabled: {display_flag(result.signing_enabled)}",
             f"Signing required: {display_flag(result.signing_required)}"
         ],
@@ -298,7 +320,7 @@ def main(argv: list[str] | None = None) -> int:
         border_style=finding_style
     )
 
-    # Initialise optional report results
+    # Initialise optional report results.
     shares_result = None
     access_result = None
 
@@ -353,7 +375,7 @@ def main(argv: list[str] | None = None) -> int:
                     border_style="blue"
                 )
 
-    # 06. SMB share access assessment
+    # SMB share access assessment
     if args.check_share:
         access_result = assess_share_access(
             target=args.target,
@@ -415,7 +437,7 @@ def main(argv: list[str] | None = None) -> int:
             border_style="green" if access_success else "yellow"
         )
 
-    # 07. Save JSON report, if requested
+    # Save JSON report, if requested.
     report_saved = save_json_report_if_requested(
         console,
         args.json_report,
@@ -425,7 +447,9 @@ def main(argv: list[str] | None = None) -> int:
         negotiation_result=result,
         signing_finding=finding,
         shares_result=shares_result,
-        access_result=access_result
+        access_result=access_result,
+        smb1_result=smb1_result,
+        dialect_results=dialect_results
     )
 
     if not report_saved:

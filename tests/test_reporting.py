@@ -1,9 +1,11 @@
-
 import json
 import tempfile
 import unittest
 
 from pathlib import Path
+
+from smbprotocol import Dialects
+from impacket import smb
 
 from smbguard.reporting import (
     build_report,
@@ -16,7 +18,9 @@ from smbguard.models import (
     SecurityFinding,
     SMBShare,
     SMBShareEnumerationResult,
-    SMBShareAccessResult
+    SMBShareAccessResult,
+    SMB1DetectionResult,
+    SMBDialectResult
 )
 
 
@@ -89,8 +93,61 @@ class TestSMBReporting(unittest.TestCase):
 
         self.assertIsNone(results["smb_negotiation"])
         self.assertEqual(results["security_findings"], [])
+        self.assertIsNone(results["smb1_detection"])
+        self.assertIsNone(results["dialect_compatibility"])
         self.assertIsNone(results["share_enumeration"])
         self.assertIsNone(results["share_access"])
+
+    def test_smb1_detection_serialization(self):
+        smb1_result = SMB1DetectionResult(
+            target="127.0.0.1",
+            port=1445,
+            supported=False,
+            dialect=None,
+            error="Server does not accept the offered SMB1 dialect."
+        )
+
+        report = build_report(
+            target="127.0.0.1",
+            port=1445,
+            tcp_result=self.tcp_result,
+            smb1_result=smb1_result
+        )
+
+        saved_result = report["results"]["smb1_detection"]
+
+        self.assertFalse(saved_result["supported"])
+        self.assertIsNone(saved_result["dialect"])
+        self.assertIn("does not accept", saved_result["error"])
+
+    def test_dialect_compatibility_serialization(self):
+        dialect_results = (
+            SMBDialectResult(
+                name="SMB 2.0.2",
+                dialect_id=Dialects.SMB_2_0_2,
+                supported=True
+            ),
+            SMBDialectResult(
+                name="SMB 3.1.1",
+                dialect_id=Dialects.SMB_3_1_1,
+                supported=True
+            ),
+        )
+
+        report = build_report(
+            target="127.0.0.1",
+            port=1445,
+            tcp_result=self.tcp_result,
+            dialect_results=dialect_results
+        )
+
+        saved_results = report["results"]["dialect_compatibility"]
+
+        self.assertEqual(len(saved_results), 2)
+        self.assertEqual(saved_results[0]["name"], "SMB 2.0.2")
+        self.assertEqual(saved_results[1]["name"], "SMB 3.1.1")
+        self.assertTrue(saved_results[0]["supported"])
+        self.assertTrue(saved_results[1]["supported"])
 
     def test_share_enumeration_serialization(self):
         share = SMBShare(

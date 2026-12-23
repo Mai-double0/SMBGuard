@@ -7,17 +7,68 @@ from io import StringIO
 from contextlib import redirect_stdout
 from unittest.mock import patch
 
+from smbprotocol import Dialects
+
 from smbguard.cli import main
 from smbguard.models import (
     SMBPortResult,
     SMBNegotiationResult,
     SMBShare,
     SMBShareEnumerationResult,
-    SMBShareAccessResult
+    SMBShareAccessResult,
+    SMB1DetectionResult,
+    SMBDialectResult
 )
+
 
 class TestSMBGuardCLI(unittest.TestCase):
 
+    def setUp(self):
+        self.smb1_patcher = patch("smbguard.cli.detect_smb1")
+        self.dialects_patcher = patch(
+            "smbguard.cli.scan_smb2_dialects"
+        )
+
+        self.mock_smb1 = self.smb1_patcher.start()
+        self.mock_dialects = self.dialects_patcher.start()
+
+        self.addCleanup(self.smb1_patcher.stop)
+        self.addCleanup(self.dialects_patcher.stop)
+
+        self.mock_smb1.return_value = SMB1DetectionResult(
+            target="127.0.0.1",
+            port=1445,
+            supported=False,
+            error="Server does not accept the offered SMB1 dialect."
+        )
+
+        self.mock_dialects.return_value = (
+            SMBDialectResult(
+                name="SMB 2.0.2",
+                dialect_id=Dialects.SMB_2_0_2,
+                supported=True
+            ),
+            SMBDialectResult(
+                name="SMB 2.1",
+                dialect_id=Dialects.SMB_2_1_0,
+                supported=True
+            ),
+            SMBDialectResult(
+                name="SMB 3.0",
+                dialect_id=Dialects.SMB_3_0_0,
+                supported=True
+            ),
+            SMBDialectResult(
+                name="SMB 3.0.2",
+                dialect_id=Dialects.SMB_3_0_2,
+                supported=True
+            ),
+            SMBDialectResult(
+                name="SMB 3.1.1",
+                dialect_id=Dialects.SMB_3_1_1,
+                supported=True
+            )
+        )
 
     @patch("smbguard.cli.negotiate_smb")
     @patch("smbguard.cli.check_smb_port")
@@ -174,7 +225,6 @@ class TestSMBGuardCLI(unittest.TestCase):
         self.assertIn("Enumeration: FAILED", output.getvalue())
         self.assertIn("Access denied", output.getvalue())
 
-
     @patch("smbguard.cli.negotiate_smb")
     @patch("smbguard.cli.check_smb_port")
     def test_successful_assessment(
@@ -204,13 +254,42 @@ class TestSMBGuardCLI(unittest.TestCase):
                 "--port", "1445"
             ])
 
+        displayed = output.getvalue()
+
         self.assertEqual(exit_code, 0)
-        self.assertIn("REACHABLE", output.getvalue())
-        self.assertIn("SMB 3.1.1", output.getvalue())
-        self.assertIn("Signing required: YES", output.getvalue())
-        self.assertIn("SMB-SIGN-001", output.getvalue())
-        self.assertIn("Severity: INFO", output.getvalue())
-        self.assertIn("Status: PASS", output.getvalue())
+
+        self.assertNotIn(
+            "SMB DIALECT COMPATIBILITY",
+            displayed
+        )
+
+        self.assertNotIn(
+            "SMB 2.0.2: SUPPORTED",
+            displayed
+        )
+
+        self.assertIn(
+            "03. SMB PROTOCOL ANALYSIS",
+            displayed
+        )
+
+        self.assertIn(
+            "Negotiated dialect: SMB 3.1.1",
+            displayed
+        )
+
+        self.assertIn(
+            "04. SECURITY ASSESSMENT",
+            displayed
+        )
+
+        self.assertIn("Signing required: YES", displayed)
+        self.assertIn("SMB-SIGN-001", displayed)
+        self.assertIn("Severity: INFO", displayed)
+        self.assertIn("Status: PASS", displayed)
+
+        self.mock_smb1.assert_called_once()
+        self.mock_dialects.assert_called_once()
 
         mock_scanner.assert_called_once()
         mock_negotiation.assert_called_once()
@@ -237,8 +316,10 @@ class TestSMBGuardCLI(unittest.TestCase):
 
         self.assertEqual(exit_code, 1)
         self.assertIn("NOT REACHABLE", output.getvalue())
-        mock_negotiation.assert_not_called()
 
+        mock_negotiation.assert_not_called()
+        self.mock_smb1.assert_not_called()
+        self.mock_dialects.assert_not_called()
 
     @patch("smbguard.cli.negotiate_smb")
     @patch("smbguard.cli.check_smb_port")
@@ -292,13 +373,31 @@ class TestSMBGuardCLI(unittest.TestCase):
                 "127.0.0.1"
             )
 
+            results = report["results"]
+
             self.assertEqual(
-                report["results"]["smb_negotiation"]["dialect_name"],
+                results["smb_negotiation"]["dialect_name"],
                 "SMB 3.1.1"
             )
 
+            self.assertFalse(
+                results["smb1_detection"]["supported"]
+            )
+
             self.assertEqual(
-                report["results"]["security_findings"][0]["code"],
+                len(results["dialect_compatibility"]),
+                5
+            )
+
+            self.assertTrue(
+                all(
+                    item["supported"] is True
+                    for item in results["dialect_compatibility"]
+                )
+            )
+
+            self.assertEqual(
+                results["security_findings"][0]["code"],
                 "SMB-SIGN-001"
             )
 

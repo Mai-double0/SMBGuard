@@ -1,4 +1,3 @@
-
 import json
 
 from dataclasses import asdict
@@ -11,6 +10,8 @@ from .models import (
     SecurityFinding,
     SMBShareEnumerationResult,
     SMBShareAccessResult,
+    SMB1DetectionResult,
+    SMBDialectResult,
 )
 
 
@@ -23,13 +24,10 @@ def build_report(
     shares_result: SMBShareEnumerationResult | None = None,
     access_result: SMBShareAccessResult | None = None,
     generated_at: str | None = None,
+    smb1_result: SMB1DetectionResult | None = None,
+    dialect_results: tuple[SMBDialectResult, ...] | None = None,
 ) -> dict:
-    """
-    Build a structured SMBGuard security report.
-
-    Optional sections are included only when their
-    corresponding assessment results are available.
-    """
+    """Build a structured SMBGuard security report."""
 
     timestamp = generated_at or datetime.now(
         timezone.utc
@@ -48,21 +46,40 @@ def build_report(
         },
         "results": {
             "tcp_connectivity": asdict(tcp_result),
+
             "smb_negotiation": (
                 asdict(negotiation_result)
                 if negotiation_result is not None
                 else None
             ),
+
             "security_findings": (
                 [asdict(signing_finding)]
                 if signing_finding is not None
                 else []
             ),
+
+            "smb1_detection": (
+                asdict(smb1_result)
+                if smb1_result is not None
+                else None
+            ),
+
+            "dialect_compatibility": (
+                [
+                    asdict(result)
+                    for result in dialect_results
+                ]
+                if dialect_results is not None
+                else None
+            ),
+
             "share_enumeration": (
                 asdict(shares_result)
                 if shares_result is not None
                 else None
             ),
+
             "share_access": (
                 asdict(access_result)
                 if access_result is not None
@@ -76,9 +93,7 @@ def write_json_report(
     report: dict,
     output_path: str | Path
 ) -> Path:
-    """
-    Write an SMBGuard report as a formatted JSON file.
-    """
+    """Write an SMBGuard report as a formatted JSON file."""
 
     path = Path(output_path).expanduser()
 
