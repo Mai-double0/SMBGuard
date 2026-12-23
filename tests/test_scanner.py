@@ -5,6 +5,25 @@ from smbguard.scanner import check_smb_port
 
 class TestSMBScanner(unittest.TestCase):
 
+
+    @patch("smbguard.scanner.socket.create_connection")
+    def test_custom_port(self, mock_connection):
+        mock_connection.return_value = MagicMock()
+
+        result = check_smb_port("127.0.0.1", port=1445)
+
+        self.assertTrue(result.reachable)
+        self.assertEqual(result.port, 1445)
+
+        mock_connection.assert_called_once_with(
+            ("127.0.0.1", 1445),
+            timeout=2.0
+        )
+
+    def test_invalid_port(self):
+        with self.assertRaises(ValueError):
+            check_smb_port("127.0.0.1", port=70000)
+
     @patch("smbguard.scanner.socket.create_connection")
     def test_successful_connection(self, mock_connection):
         mock_connection.return_value = MagicMock()

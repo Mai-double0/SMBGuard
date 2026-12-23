@@ -7,17 +7,24 @@ SMB_PORT = 445
 
 def check_smb_port(
     target: str,
-    timeout: float = 2.0
+    timeout: float = 2.0,
+    port: int = SMB_PORT
 ) -> SMBPortResult:
     """
-    Check whether TCP port 445 is reachable on a target.
-
+    Check whether a TCP port is reachable on a target.
+    Defaults to SMB port 445.
     """
 
     target = target.strip()
 
     if not target:
         raise ValueError("Target cannot be empty.")
+
+    if not isinstance(port, int) or isinstance(port, bool):
+        raise ValueError("Port must be an integer.")
+
+    if not 1 <= port <= 65535:
+        raise ValueError("Port must be between 1 and 65535.")
 
     if timeout <= 0:
         raise ValueError("Timeout must be greater than zero.")
@@ -26,14 +33,14 @@ def check_smb_port(
 
     try:
         with socket.create_connection(
-            (target, SMB_PORT),
+            (target, port),
             timeout=timeout
         ):
             elapsed = (time.perf_counter() - start_time) * 1000
 
             return SMBPortResult(
                 target=target,
-                port=SMB_PORT,
+                port=port,
                 reachable=True,
                 response_time_ms=round(elapsed, 2)
             )
@@ -54,7 +61,7 @@ def check_smb_port(
 
     return SMBPortResult(
         target=target,
-        port=SMB_PORT,
+        port=port,
         reachable=False,
         response_time_ms=round(elapsed, 2),
         error=error

@@ -1,6 +1,15 @@
 import argparse
 
 from .scanner import check_smb_port
+from .protocol import negotiate_smb
+
+def display_flag(value: bool | None) -> str:
+    """Convert a security setting into readable output."""
+
+    if value is None:
+        return "UNKNOWN"
+
+    return "YES" if value else "NO"
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
@@ -10,44 +19,83 @@ def main(argv: list[str] | None = None) -> int:
 
     parser.add_argument(
         "target",
-        help="Target IP address or hostname to check."
+        help="Target IP address or hostname."
+    )
+
+    parser.add_argument(
+        "--port",
+        type=int,
+        default=445,
+        help="SMB server TCP port (default: 445)."
     )
 
     parser.add_argument(
         "--timeout",
         type=float,
-        default=2.0,
-        help="Connection timeout in seconds (default: 2.0)."
+        default=5.0,
+        help="Connection timeout in seconds (default: 5.0)."
     )
 
     args = parser.parse_args(argv)
 
     try:
-        result = check_smb_port(
+        tcp_result = check_smb_port(
             target=args.target,
+            port=args.port,
             timeout=args.timeout
         )
     except ValueError as exc:
         parser.error(str(exc))
 
-    print("\n================================")
-    print("          SMBGuard")
-    print("================================")
-    print(f"Target: {result.target}")
-    print(f"Port:   {result.port}/TCP")
+    print("\n========================================")
+    print("                SMBGuard")
+    print("========================================")
 
-    if result.reachable:
-        print("Status: REACHABLE")
-    else:
-        print("Status: NOT REACHABLE!!!")
+    print("\nTARGET INFORMATION")
+    print(f"Target: {tcp_result.target}")
+    print(f"Port:   {tcp_result.port}")
+
+    print("\nTCP CONNECTIVITY")
+
+    if not tcp_result.reachable:
+        print("Status: NOT REACHABLE")
+        print(f"Error:  {tcp_result.error}")
+        print("========================================\n")
+        return 1
+
+    print("Status: REACHABLE")
+    print(f"Time:   {tcp_result.response_time_ms} ms")
+
+    print("\nSMB PROTOCOL ANALYSIS")
+
+    result = negotiate_smb(
+        target=args.target,
+        port=args.port,
+        timeout=args.timeout
+    )
+
+    if result.error:
+        print("Status: NEGOTIATION FAILED")
         print(f"Error:  {result.error}")
+        print("========================================\n")
+        return 2
 
-    if result.response_time_ms is not None:
-        print(f"Time:   {result.response_time_ms} ms")
+    print("Status:              SUCCESSFUL")
+    print(f"Dialect:             {result.dialect_name}")
+    print(f"Signing enabled:     {display_flag(result.signing_enabled)}")
+    print(f"Signing required:    {display_flag(result.signing_required)}")
 
-    print("================================\n")
+    print("\nASSESSMENT")
+    if result.signing_required:
+        print("SMB signing is required by the server.")
+    elif result.signing_enabled:
+        print("SMB signing is supported but not required.")
+    else:
+        print("SMB signing is not advertised by the server.")
 
-    return 0 if result.reachable else 1
+    print("========================================\n")
+
+    return 0
 
 
 if __name__ == "__main__":
