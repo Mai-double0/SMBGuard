@@ -1,7 +1,10 @@
+
 import argparse
 
 from .scanner import check_smb_port
 from .protocol import negotiate_smb
+from .assessment import assess_smb_signing
+
 
 def display_flag(value: bool | None) -> str:
     """Convert a security setting into readable output."""
@@ -10,6 +13,7 @@ def display_flag(value: bool | None) -> str:
         return "UNKNOWN"
 
     return "YES" if value else "NO"
+
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
@@ -85,15 +89,17 @@ def main(argv: list[str] | None = None) -> int:
     print(f"Signing enabled:     {display_flag(result.signing_enabled)}")
     print(f"Signing required:    {display_flag(result.signing_required)}")
 
-    print("\nASSESSMENT")
-    if result.signing_required:
-        print("SMB signing is required by the server.")
-    elif result.signing_enabled:
-        print("SMB signing is supported but not required.")
-    else:
-        print("SMB signing is not advertised by the server.")
+    finding = assess_smb_signing(result)
 
-    print("========================================\n")
+    print("\nSECURITY ASSESSMENT")
+    print(f"Finding:        {finding.code}")
+    print(f"Severity:       {finding.severity}")
+    print(f"Status:         {finding.status}")
+    print(f"Title:          {finding.title}")
+    print(f"Description:    {finding.description}")
+    print(f"Recommendation: {finding.recommendation}")
+
+    print("\n========================================\n")
 
     return 0
 

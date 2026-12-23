@@ -43,6 +43,9 @@ class TestSMBGuardCLI(unittest.TestCase):
         self.assertIn("REACHABLE", output.getvalue())
         self.assertIn("SMB 3.1.1", output.getvalue())
         self.assertIn("Signing required:    YES", output.getvalue())
+        self.assertIn("SMB-SIGN-001", output.getvalue())
+        self.assertIn("Severity:       INFO", output.getvalue())
+        self.assertIn("Status:         PASS", output.getvalue())
 
         mock_scanner.assert_called_once()
         mock_negotiation.assert_called_once()
