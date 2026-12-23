@@ -1,1 +1,2 @@
 smbprotocol==1.18.0
+impacket==0.13.1
