@@ -4,69 +4,69 @@
 
 SMBGuard is a command-line tool designed to assess the security configuration and accessibility of Server Message Block (SMB) services.
 
-It performs SMB protocol analysis, identifies supported SMB dialects, checks SMB signing configuration, detects SMB1 support, and evaluates access to available SMB shares.
+It performs SMB protocol analysis, identifies supported SMB dialects, checks SMB signing configuration, detects SMB1 support, enumerates SMB shares, inspects directory contents and tests file read access.
 
 ## Features
 
 - **SMB Connectivity Testing** – Check whether an SMB service is reachable over TCP.
 - **SMB Protocol Analysis** – Identify the negotiated SMB dialect.
-- **SMB1 Detection** – Check whether the target supports the legacy SMB1 protocol.
-- **SMB Dialect Compatibility** – Test support for SMB 2.0.2, 2.1, 3.0, 3.0.2 and 3.1.1.
-- **SMB Signing Assessment** – Examine whether SMB signing is enabled and required by the server.
+- **SMB1 Detection** – Detect support for the legacy SMB1 protocol.
+- **SMB Dialect Compatibility** – Test SMB 2.0.2, 2.1, 3.0, 3.0.2 and 3.1.1.
+- **SMB Signing Assessment** – Examine whether SMB signing is enabled and required.
 - **Share Enumeration** – Discover available SMB shares.
-- **Guest and Anonymous Session Assessment** – Report guest and anonymous session behavior during share assessment.
-- **Share Access Assessment** – Test whether a share can be accessed and its directory contents listed.
-- **File Read Testing** – Optionally test whether a known file inside a share can be read.
-- **JSON Reporting** – Export assessment results into a structured JSON report.
-- **Terminal Interface** – Display assessment results using formatted terminal output.
+- **Share Access Assessment** – Test whether a selected share can be accessed.
+- **Directory Content Listing** – Display filenames, directory names, entry types and file sizes.
+- **File Read Testing** – Optionally test whether a known file can be read.
+- **JSON Reporting** – Export assessment results into structured JSON reports.
+- **Rich Terminal Interface** – Display assessment results in a readable format.
 
 ## Requirements
 
-- Python 3
-- Network access to the target SMB service
-- Permission to assess the target system
+- Linux (Kali Linux, Debian or Ubuntu recommended).
+- Python 3.10 or newer.
+- pipx.
+- Network access to the target SMB service.
 
 ## Installation
 
-Clone the repository:
+### 1. Install prerequisites
+
+```bash
+sudo apt update
+sudo apt install -y git pipx
+```
+
+### 2. Configure pipx
+
+```bash
+pipx ensurepath
+```
+
+Restart your terminal if required so that the pipx executable directory is available in PATH.
+
+### 3. Clone SMBGuard
 
 ```bash
 git clone https://github.com/Mai-double0/SMBGuard.git
 cd SMBGuard
 ```
 
-Create a virtual environment:
+### 4. Install SMBGuard
 
 ```bash
-python3 -m venv .venv
+pipx install .
 ```
 
-Activate it:
+SMBGuard and its dependencies will be installed in an isolated Python environment managed by pipx.
 
-**Linux / macOS**
-
-```bash
-source .venv/bin/activate
-```
-
-**Windows**
-
-```powershell
-.venv\Scripts\activate
-```
-
-Install the required dependencies:
-
-```bash
-pip install -r requirements.txt
-```
+No manual virtual environment creation or activation is required.
 
 ## Usage
 
-Run SMBGuard from the project root directory:
+Run SMBGuard using:
 
 ```bash
-python -m smbguard.cli <target>
+smbguard <target> [options]
 ```
 
 Replace `<target>` with the IP address or hostname of the SMB server.
@@ -74,84 +74,112 @@ Replace `<target>` with the IP address or hostname of the SMB server.
 ### Basic assessment
 
 ```bash
-python -m smbguard.cli 192.168.1.100
+smbguard 192.168.1.100
 ```
 
-This performs the standard SMB assessment, including connectivity testing, protocol analysis and security checks.
+Performs the standard SMB connectivity, protocol and security assessment.
+
+### Command-line options
+
+| Short option | Long option | Description |
+|---|---|---|
+| `-p PORT` | `--port PORT` | Specify SMB server port. |
+| `-t TIMEOUT` | `--timeout TIMEOUT` | Set connection timeout. |
+| `-e` | `--enumerate-shares` | Enumerate available SMB shares. |
+| `-s SHARE` | `--check-share SHARE` | Assess a specific share and display its contents. |
+| `-r PATH` | `--read-test-file PATH` | Test reading a known file inside the selected share. |
+| `-o PATH` | `--json-report PATH` | Save assessment results as a JSON report. |
+| `-h` | `--help` | Display available options. |
 
 ### Specify a custom port
 
 ```bash
-python -m smbguard.cli 192.168.1.100 --port 1445
+smbguard 192.168.1.100 -p 1445
 ```
 
-The default SMB port is `445`.
+Default port: `445`.
 
 ### Set a connection timeout
 
 ```bash
-python -m smbguard.cli 192.168.1.100 --timeout 10
+smbguard 192.168.1.100 -t 10
 ```
 
-### Enumerate SMB shares
+### Enumerate available SMB shares
 
 ```bash
-python -m smbguard.cli 192.168.1.100 --enumerate-shares
+smbguard 192.168.1.100 -e
 ```
 
-This attempts to enumerate the shares available to the session used by SMBGuard.
-
-### Assess access to a specific share
+### Inspect a specific SMB share
 
 ```bash
-python -m smbguard.cli 192.168.1.100 --check-share Public
+smbguard 192.168.1.100 -s Public
 ```
 
-This checks whether SMBGuard can connect to the selected share and list its directory contents.
+This checks share accessibility and automatically displays the directory contents when listing succeeds.
+
+Displayed information includes:
+
+- Filename or directory name.
+- Entry type (FILE or DIRECTORY).
+- File size in bytes, when available.
 
 ### Test file read access
 
 ```bash
-python -m smbguard.cli 192.168.1.100 \
-    --check-share Public \
-    --read-test-file test.txt
+smbguard 192.168.1.100 -s Public -r readme.txt
 ```
 
-This additionally attempts to read the specified file from the selected share.
+This attempts to read the specified file and reports whether the operation succeeded and how many bytes were read.
+
+The file must exist inside the selected share. SMBGuard does not automatically read every discovered file.
 
 ### Generate a JSON report
 
 ```bash
-python -m smbguard.cli 192.168.1.100 \
-    --enumerate-shares \
-    --json-report reports/assessment.json
+smbguard 192.168.1.100 -e -s Public -o reports/assessment.json
 ```
 
-The assessment results are saved as a JSON file.
+The JSON report includes connectivity, SMB negotiation, security findings, dialect compatibility, share enumeration and share access information, including discovered directory entries when available.
 
-### View available options
+### Combine multiple options
 
 ```bash
-python -m smbguard.cli --help
+smbguard 192.168.1.100 -p 445 -t 10 -e -s Public -r readme.txt -o reports/assessment.json
 ```
 
-## Example Scripts
+### Display help
 
-SMBGuard includes standalone Python examples in the `examples/` directory:
+```bash
+smbguard --help
+```
 
-| File | Description |
-|---|---|
-| `test_share_enum.py` | Demonstrates SMB share enumeration. |
-| `test_share_access.py` | Demonstrates SMB share access and file read testing. |
+## Example Output
 
-These examples currently use a local test server at `127.0.0.1:1445` and a share named `smblab`. Adjust their connection settings to match your own test environment.
+Example directory listing:
+
+```text
+SMB SHARE ACCESS ASSESSMENT
+
+Share: anonymous
+
+ACCESS TESTS
+Can connect: YES
+Can list directory: YES
+Directory entries: 1
+
+DIRECTORY CONTENTS
+FILE       log.txt (12,237 bytes)
+```
+
+The actual output depends on the target server and its permissions.
 
 ## Project Structure
 
 ```text
 SMBGuard/
 │
-├── .gitignore
 ├── smbguard/
 │   ├── __init__.py
 │   ├── access.py
@@ -167,10 +195,8 @@ SMBGuard/
 │
 ├── tests/
 ├── examples/
-│   ├── test_share_enum.py
-│   └── test_share_access.py
-│
 ├── docs/
+├── pyproject.toml
 ├── requirements.txt
 ├── LICENSE
 └── README.md
@@ -179,11 +205,12 @@ SMBGuard/
 ## Limitations
 
 - SMBGuard performs security configuration and access assessments; it is not an exploitation framework.
-- SMB signing results represent the server's advertised configuration. They do not independently verify that every SMB session message is signed.
-- Share access results depend on the permissions and authentication behavior of the target server.
+- SMB signing results represent advertised server configuration and do not independently verify every signed SMB message.
+- Guest and anonymous session indicators reflect the session flags reported by the server.
+- Share access results depend on the target server's permissions and authentication behavior.
 - File read testing requires the user to specify a known file.
-- SMBGuard does not currently perform SMB encryption assessment or password cracking.
-- Results may vary depending on network connectivity, server configuration and access permissions.
+- SMB encryption assessment is not currently implemented.
+- Results may vary depending on network connectivity and server configuration.
 
 ## Responsible Use
 
