@@ -133,6 +133,7 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     parser.add_argument(
+        "-p",
         "--port",
         type=int,
         default=445,
@@ -140,6 +141,7 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     parser.add_argument(
+        "-t",
         "--timeout",
         type=float,
         default=5.0,
@@ -147,24 +149,28 @@ def main(argv: list[str] | None = None) -> int:
     )
 
     parser.add_argument(
+        "-e",
         "--enumerate-shares",
         action="store_true",
         help="Enumerate available SMB shares."
     )
 
     parser.add_argument(
+        "-s",
         "--check-share",
         metavar="SHARE",
         help="Assess access to a specific SMB share."
     )
 
     parser.add_argument(
+        "-r",
         "--read-test-file",
         metavar="PATH",
         help="Read a known test file inside the selected share."
     )
 
     parser.add_argument(
+        "-o",
         "--json-report",
         metavar="PATH",
         help="Save the assessment report as a JSON file."
@@ -436,6 +442,31 @@ def main(argv: list[str] | None = None) -> int:
             access_lines,
             border_style="green" if access_success else "yellow"
         )
+
+        # Display discovered files and directories.
+        if access_result.can_list is True:
+            directory_lines = []
+
+            for entry in access_result.directory_entries:
+                size = (
+                    f"{entry.size_bytes:,} bytes"
+                    if entry.size_bytes is not None
+                    else "-"
+                )
+
+                directory_lines.append(
+                    f"{entry.entry_type:<10} {entry.name} ({size})"
+                )
+
+            if not directory_lines:
+                directory_lines.append("(Directory is empty.)")
+
+            print_panel(
+                console,
+                "DIRECTORY CONTENTS",
+                directory_lines,
+                border_style="blue"
+            )
 
     # Save JSON report, if requested.
     report_saved = save_json_report_if_requested(

@@ -63,6 +63,15 @@ class SMBShareEnumerationResult:
 
 
 @dataclass(frozen=True)
+class SMBDirectoryEntry:
+    """Represent a file or directory discovered inside an SMB share."""
+
+    name: str
+    entry_type: str
+    size_bytes: int | None = None
+
+
+@dataclass(frozen=True)
 class SMBShareAccessResult:
     """Store the access assessment of an SMB share."""
 
@@ -84,6 +93,7 @@ class SMBShareAccessResult:
     error: str | None = None
     listing_error: str | None = None
     read_error: str | None = None
+    directory_entries: tuple[SMBDirectoryEntry, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -95,6 +105,7 @@ class SMB1DetectionResult:
     supported: bool | None
     dialect: str | None = None
     error: str | None = None
+
 
 @dataclass(frozen=True)
 class SMBDialectResult:

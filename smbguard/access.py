@@ -1,11 +1,10 @@
-
 from impacket.smbconnection import SMBConnection
 from impacket.smb3structs import (
     SMB2_SESSION_FLAG_IS_GUEST,
     SMB2_SESSION_FLAG_IS_NULL,
 )
 
-from .models import SMBShareAccessResult
+from .models import SMBDirectoryEntry, SMBShareAccessResult
 
 
 def assess_share_access(
@@ -67,6 +66,8 @@ def assess_share_access(
     can_list = None
     entry_count = None
 
+    directory_entries = ()
+
     can_read = None
     bytes_read = None
 
@@ -119,18 +120,44 @@ def assess_share_access(
                 error=error
             )
 
-        # Test directory listing.
+        # List directory contents and retain entry information.
         try:
             entries = connection.listPath(share_name, "*")
 
-            visible_entries = [
-                entry
-                for entry in entries
-                if entry.get_longname() not in (".", "..")
-            ]
+            discovered_entries = []
 
+            for entry in entries:
+                name = entry.get_longname()
+
+                if isinstance(name, bytes):
+                    name = name.decode("utf-8", errors="replace")
+
+                if name in (".", ".."):
+                    continue
+
+                is_directory = bool(entry.is_directory())
+
+                size_bytes = None
+
+                if not is_directory:
+                    try:
+                        size_bytes = int(entry.get_filesize())
+                    except (TypeError, ValueError):
+                        pass
+
+                discovered_entries.append(
+                    SMBDirectoryEntry(
+                        name=str(name),
+                        entry_type=(
+                            "DIRECTORY" if is_directory else "FILE"
+                        ),
+                        size_bytes=size_bytes
+                    )
+                )
+
+            directory_entries = tuple(discovered_entries)
+            entry_count = len(directory_entries)
             can_list = True
-            entry_count = len(visible_entries)
 
         except Exception as exc:
             can_list = False
@@ -168,7 +195,8 @@ def assess_share_access(
             bytes_read=bytes_read,
             error=error,
             listing_error=listing_error,
-            read_error=read_error
+            read_error=read_error,
+            directory_entries=directory_entries
         )
 
     except Exception as exc:
@@ -188,7 +216,8 @@ def assess_share_access(
             bytes_read=bytes_read,
             error=error,
             listing_error=listing_error,
-            read_error=read_error
+            read_error=read_error,
+            directory_entries=directory_entries
         )
 
     finally:
