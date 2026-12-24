@@ -19,6 +19,7 @@ from smbguard.models import (
     SMBShare,
     SMBShareEnumerationResult,
     SMBShareAccessResult,
+    SMBDirectoryEntry,
     SMB1DetectionResult,
     SMBDialectResult
 )
@@ -192,7 +193,19 @@ class TestSMBReporting(unittest.TestCase):
             directory_entry_count=1,
             read_test_file="access_probe.txt",
             can_read_test_file=True,
-            bytes_read=38
+            bytes_read=38,
+
+            directory_entries=(
+                SMBDirectoryEntry(
+                    name="log.txt",
+                    entry_type="FILE",
+                    size_bytes=12237
+                ),
+                SMBDirectoryEntry(
+                    name="backup",
+                    entry_type="DIRECTORY"
+                ),
+            ),
         )
 
         report = build_report(
@@ -207,6 +220,20 @@ class TestSMBReporting(unittest.TestCase):
         self.assertEqual(saved_access["share_name"], "smblab")
         self.assertTrue(saved_access["can_read_test_file"])
         self.assertEqual(saved_access["bytes_read"], 38)
+        self.assertEqual(
+            saved_access["directory_entries"][0]["name"],
+            "log.txt"
+        )
+
+        self.assertEqual(
+            saved_access["directory_entries"][0]["size_bytes"],
+            12237
+        )
+
+        self.assertEqual(
+            saved_access["directory_entries"][1]["entry_type"],
+            "DIRECTORY"
+        )
 
     def test_json_file_creation(self):
         report = build_report(

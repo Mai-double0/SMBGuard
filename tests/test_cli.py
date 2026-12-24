@@ -16,6 +16,7 @@ from smbguard.models import (
     SMBShare,
     SMBShareEnumerationResult,
     SMBShareAccessResult,
+    SMBDirectoryEntry,
     SMB1DetectionResult,
     SMBDialectResult
 )
@@ -155,7 +156,18 @@ class TestSMBGuardCLI(unittest.TestCase):
             directory_entry_count=1,
             read_test_file="access_probe.txt",
             can_read_test_file=True,
-            bytes_read=38
+            bytes_read=38,
+            directory_entries=(
+                SMBDirectoryEntry(
+                    name="log.txt",
+                    entry_type="FILE",
+                    size_bytes=12237
+                ),
+                SMBDirectoryEntry(
+                    name="backup",
+                    entry_type="DIRECTORY"
+                ),
+            )
         )
 
         output = StringIO()
@@ -172,6 +184,10 @@ class TestSMBGuardCLI(unittest.TestCase):
         self.assertIn("SMB SHARE ACCESS ASSESSMENT", output.getvalue())
         self.assertIn("Can connect: YES", output.getvalue())
         self.assertIn("Can read: YES", output.getvalue())
+        self.assertIn("DIRECTORY CONTENTS", output.getvalue())
+        self.assertIn("log.txt", output.getvalue())
+        self.assertIn("backup", output.getvalue())
+        self.assertIn("12,237 bytes", output.getvalue())
 
     def test_read_file_requires_share(self):
         with self.assertRaises(SystemExit) as context:
