@@ -21,7 +21,6 @@ from smbguard.models import (
     SMBShareAccessResult,
     SMBDirectoryEntry,
     SMB1DetectionResult,
-    SMB1DetectionResult,
     SMBDialectResult
 )
 
